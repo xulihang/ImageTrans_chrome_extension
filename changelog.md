@@ -1,5 +1,10 @@
 # Changelog
 
+## Version 5.92
+**Released Oct 21, 2026**
+
+Fix the OCR of long-strip images using PaddleOCR with WebGPU
+
 ## Version 5.91
 **Released Sep 22, 2026**
 
