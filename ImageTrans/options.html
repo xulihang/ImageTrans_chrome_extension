@@ -402,7 +402,7 @@
           <input id="layoutAnalysis" type="checkbox" checked />
           <span data-i18n="options_layout_analysis">Analyze the layout when merging text (group by paragraph or balloon)</span>
         </label>
-        <span style="font-size:12px;color:var(--text-secondary);" data-i18n="options_layout_analysis_hint">Use PP-DocLayoutV3 to detect text regions and merge the recognized lines by region instead of by geometry, and order the blocks by the model's reading order.</span>
+        <span style="font-size:12px;color:var(--text-secondary);" data-i18n="options_layout_analysis_hint">Analyze the layout by grouping the recognized lines into panels (paragraphs or speech balloons) and ordering the blocks by reading order. Group by proximity: panels are the YOLO-detected balloons, or estimated from the lines when there are none, no model needed. PP-DocLayoutV3: panels are the text regions detected by the model, which is downloaded on first use.</span>
       </div>
       <div class="form-row">
         <label for="layoutAnalysisMethod" data-i18n="options_layout_analysis_method">Layout analysis method</label>

@@ -450,12 +450,14 @@ const Layout = (function() {
   }
 
   // Merge the OCR lines (items from PaddleOCR) into blocks: PanelMerger
-  // groups the lines by the layout regions (empty when the analysis did not
-  // run) and DocLayout's reading order then orders the blocks.
-  function merge(items, sourceLang, xSpacing, ySpacing, regions) {
-    const merged = PanelMerger.merge(items, sourceLang, xSpacing, ySpacing, regions || []);
-    if (regions && regions.length > 0) {
-      return PanelMerger.orderBlocks(merged, regions);
+  // groups the lines by the panels (the detected layout regions or YOLO
+  // balloons; empty to cluster them by proximity) and, when the panels carry
+  // the model's reading order (orderByModel or regions from detect()), orders
+  // the blocks by it.
+  function merge(items, sourceLang, xSpacing, ySpacing, panels, orderByModel) {
+    const merged = PanelMerger.merge(items, sourceLang, xSpacing, ySpacing, panels || []);
+    if (panels && panels.length > 0 && (orderByModel || panels[0].order !== undefined)) {
+      return PanelMerger.orderBlocks(merged, panels);
     }
     return merged;
   }

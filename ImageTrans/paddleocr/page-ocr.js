@@ -278,12 +278,14 @@
   }
 
   // Merge the OCR lines: with layout analysis on, into panels — by the
-  // detected layout regions for PP-DocLayoutV3 (and then ordered by the
-  // model's reading order) or by proximity for the heuristic method;
-  // otherwise by geometry alone.
-  function mergeLines(items, sourceLang, xSpacing, ySpacing, regions) {
+  // detected panels (YOLO balloons or, for PP-DocLayoutV3, the model's text
+  // regions), or by proximity for the heuristic method without YOLO balloons;
+  // otherwise by geometry alone. orderByModel applies PP-DocLayoutV3's
+  // reading order to the blocks, only meaningful for its own regions.
+  function mergeLines(items, sourceLang, xSpacing, ySpacing, panels, orderByModel) {
     if (layoutIsActive() && typeof PanelMerger !== 'undefined') {
-      return Layout.merge(items, sourceLang, xSpacing, ySpacing, regions);
+      return Layout.merge(items, sourceLang, xSpacing, ySpacing, panels,
+        panels && panels.length > 0 && (orderByModel || panels[0].order !== undefined));
     }
     return mergeTextBoxes(items, sourceLang, xSpacing, ySpacing);
   }
@@ -664,7 +666,6 @@
       }
 
       if (maxScore < YOLO_CONF_THRESHOLD) continue;
-      if (maxClass === 5) continue;
 
       var x1 = x - w / 2;
       var y1 = y - h / 2;
@@ -676,7 +677,16 @@
     }
 
     var nmsResults = applyNMS(detections, YOLO_NMS_THRESHOLD);
-    return scaleYoloCoords(nmsResults, ratio, dw, dh, srcW, srcH);
+    var scaled = scaleYoloCoords(nmsResults, ratio, dw, dh, srcW, srcH);
+    // Class 5 is the manga model's balloon (not text). The lines inside a
+    // balloon form one panel for the merge, so keep the balloons separately.
+    var lines = [];
+    var balloons = [];
+    for (var i = 0; i < scaled.length; i++) {
+      if (scaled[i].classId === 5) balloons.push(scaled[i]);
+      else lines.push(scaled[i]);
+    }
+    return { lines: lines, balloons: balloons };
   }
 
   async function runYOLO(sourceCanvas) {
@@ -721,8 +731,9 @@
 
 
     // YOLOv8 detection
-    var detections = await runYOLO(canvas);
-    console.log("YOLO detections:", detections);
+    var detection = await runYOLO(canvas);
+    var detections = detection.lines;
+    console.log("YOLO detections:", detection);
     // Recognize each text region
     var srcItems = [];
     for (var i = 0; i < detections.length; i++) {
@@ -752,12 +763,26 @@
 
     if (srcItems.length === 0) return [];
 
-    // With PP-DocLayoutV3, detect the layout regions for the grouping. A
-    // layout analyzer that was running when this request came in still
-    // governs the grouping, even if a later init (e.g. for another language)
-    // has already disposed of it.
-    var regions = layoutIsActive() && layout ? await detectLayoutRegions(imageDataURL) : [];
-    var mergedGroups = mergeLines(srcItems, sourceLang, xSpacing, ySpacing, regions);
+    // The manga model's balloons (class 5) become the panels the lines are
+    // grouped by, more accurate than estimating them from the lines. Without
+    // YOLO balloons, PP-DocLayoutV3's text regions are the panels; with the
+    // heuristic method (or layout analysis off) the lines are clustered by
+    // proximity instead.
+    var panels = [];
+    for (var k = 0; k < detection.balloons.length; k++) {
+      var bb = detection.balloons[k].bbox;
+      var bw = bb[2] - bb[0];
+      var bh = bb[3] - bb[1];
+      if (bw < 10 || bh < 10) continue;
+      panels.push({ left: bb[0], top: bb[1], width: bw, height: bh });
+    }
+    var useModelRegions = panels.length === 0 && layoutIsActive() && layout;
+    if (useModelRegions) {
+      panels = await detectLayoutRegions(imageDataURL);
+    }
+    var mergedGroups = mergeLines(srcItems, sourceLang, xSpacing, ySpacing, panels,
+      // PP-DocLayoutV3's reading order only applies to the regions it detected.
+      useModelRegions);
 
     var boxes = [];
     mergedGroups.forEach(function(group) {
@@ -810,7 +835,7 @@
     const regions = layoutIsActive() && layout ? await detectLayoutRegions(imageDataURL) : [];
 
     // 合并相邻文本块
-    const mergedGroups = mergeLines(srcItems, sourceLang, xSpacing, ySpacing, regions);
+    const mergedGroups = mergeLines(srcItems, sourceLang, xSpacing, ySpacing, regions, true);
 
     // 转换为 ImageTrans 需要的格式
     const boxes = [];

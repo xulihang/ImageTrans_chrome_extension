@@ -97,7 +97,7 @@
   "options_y_spacing": { "message": "Y 间距（像素）" },
   "options_y_spacing_hint": { "message": "合并文本行为块的最大垂直间距" },
   "options_layout_analysis": { "message": "文字合并时进行版面分析（按段落/气泡分组）" },
-  "options_layout_analysis_hint": { "message": "使用 PP-DocLayoutV3 检测文本区域，按区域而不是按几何位置合并识别出的文本行，并按模型的阅读顺序排列文本块。" },
+  "options_layout_analysis_hint": { "message": "识别出的文本行先按面板（段落或对话气泡）分组再合并，文本块按阅读顺序排列。按位置关系分组：有 YOLO 检测出的气泡时以气泡为面板，否则根据文本行的对齐和距离估算面板，不使用模型。PP-DocLayoutV3：使用模型检测出的文本区域作为面板，首次使用时下载模型。" },
   "options_layout_analysis_method": { "message": "版面分析方法" },
   "options_layout_method_heuristic": { "message": "按位置关系分组（不使用模型）" },
   "options_layout_method_ppdoclayout": { "message": "PP-DocLayoutV3（首次使用时下载）" },

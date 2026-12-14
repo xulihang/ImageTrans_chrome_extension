@@ -97,7 +97,7 @@
   "options_y_spacing": { "message": "Y spacing (px)" },
   "options_y_spacing_hint": { "message": "Max vertical gap for merging text lines into blocks" },
   "options_layout_analysis": { "message": "Analyze the layout when merging text (group by paragraph or balloon)" },
-  "options_layout_analysis_hint": { "message": "Use PP-DocLayoutV3 to detect text regions and merge the recognized lines by region instead of by geometry, and order the blocks by the model's reading order." },
+  "options_layout_analysis_hint": { "message": "Analyze the layout by grouping the recognized lines into panels (paragraphs or speech balloons) and ordering the blocks by reading order. Group by proximity: panels are the YOLO-detected balloons, or estimated from the lines when there are none, no model needed. PP-DocLayoutV3: panels are the text regions detected by the model, which is downloaded on first use." },
   "options_layout_analysis_method": { "message": "Layout analysis method" },
   "options_layout_method_heuristic": { "message": "Group by proximity (no model)" },
   "options_layout_method_ppdoclayout": { "message": "PP-DocLayoutV3 (downloaded on first use)" },
