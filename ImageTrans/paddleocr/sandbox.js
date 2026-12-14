@@ -54,6 +54,8 @@
   loadOpenCV
     .then(function() { return loadScript('ort.min.js'); })
     .then(function() { return loadScript('esearch-ocr/dist/esearch-ocr.umd.js'); })
+    .then(function() { return loadScript('panelmerger.js'); })
+    .then(function() { return loadScript('doclayout.js'); })
     .then(function() { return loadScript('page-ocr.js'); })
     .then(function() {
       // page-ocr.js's waitForDeps() is what actually waits for the libraries to

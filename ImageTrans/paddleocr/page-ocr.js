@@ -43,7 +43,10 @@
     return bytes.buffer;
   }
 
-  function fetchModelViaExtension(url) {
+  // Fetch a URL, or try several in order (fallbacks), through the extension's
+  // background worker, which caches the result in extension-owned IndexedDB
+  // so it persists across sites. Resolves with the ArrayBuffer.
+  function fetchModelViaExtension(urls) {
     return new Promise(function(resolve, reject) {
       var requestId = 'fetch_' + Date.now() + '_' + Math.random();
       function onMessage(event) {
@@ -59,13 +62,15 @@
           }
         }
       }
-      window.addEventListener('message', onMessage);
-      postToHost({
+      var msg = {
         source: 'imagetrans-extension',
         type: 'FETCH_MODEL',
-        url: url,
+        url: typeof urls === 'string' ? urls : urls[0],
+        urls: typeof urls === 'string' ? [urls] : urls,
         requestId: requestId
-      }, '*');
+      };
+      window.addEventListener('message', onMessage);
+      postToHost(msg, '*');
     });
   }
 
@@ -122,7 +127,7 @@
     return result;
   }
 
-  async function init(detPath, recPath, dicUrl, modelKey, wasmPath, extraParams, executionProvider, dicText) {
+  async function init(detPath, recPath, dicUrl, modelKey, wasmPath, extraParams, executionProvider, dicText, layoutOptions) {
     // Same model already loaded — reuse
     if (currentModelKey === modelKey && initPromise) return initPromise;
     // Switching to a different model — reset and re-init
@@ -130,6 +135,10 @@
       paddleReady = false;
       initPromise = null;
     }
+    // New options (e.g. layout analysis turned on or off) also re-init, so
+    // that the layout analyzer is created with the new ones.
+    const optionsSig = JSON.stringify(layoutOptions || null);
+    if (optionsSig !== currentOptionsSig) initPromise = null;
     initPromise = (async function() {
       await waitForDeps();
 
@@ -204,11 +213,93 @@
       }, extraParams || {}));
 
       currentModelKey = modelKey;
+      currentOptionsSig = optionsSig;
+      await createLayout(layoutOptions);
+      var opts = layoutOptions || {};
+      layoutMethod = opts.enabled ? (opts.method || 'heuristic') : null;
       paddleReady = true;
       return true;
     })();
     return initPromise;
   }
+
+  // --- 版面分析 ---
+  // Layout analysis groups the OCR lines into panels (speech balloons or
+  // paragraphs) before merging and orders the blocks by reading order.
+  // layoutMethod: null (off, merge geometrically as before), 'heuristic'
+  // (panels estimated from the lines by PanelMerger, no model) or
+  // 'ppdoclayout' (regions detected with PP-DocLayoutV3; laid out by
+  // layoutOptions).
+  var layout = null;
+  var layoutConfigSig = null;
+  var layoutMethod = null;
+  var currentOptionsSig = null;
+
+  async function createLayout(layoutOptions) {
+    var opts = layoutOptions || {};
+    var wants = opts.enabled && opts.method === 'ppdoclayout' && opts.modelUrl
+      && typeof Layout !== 'undefined';
+    if (!wants) {
+      if (layout) {
+        layout.dispose();
+        layout = null;
+      }
+      return;
+    }
+    if (layout && layoutConfigSig === JSON.stringify(opts)) return;
+    // One initialization at a time: two queued inits could otherwise both
+    // create a layout instance, leaking the first one's worker.
+    if (layout) {
+      layout.dispose();
+      layout = null;
+    }
+
+    // The model is fetched through the extension's background worker, which
+    // caches it in extension-owned IndexedDB so it persists across sites.
+    var ep = currentExecutionProvider;
+    var webgpuEnabled = (ep === 'webgpu' || ep === 'webgpu-force') && typeof navigator !== 'undefined' && navigator.gpu;
+    layoutConfigSig = JSON.stringify(opts);
+    layout = Layout.create({
+      ortUrls: opts.ortUrls || [],
+      wasmPath: window.ort && window.ort.env && window.ort.env.wasm ? window.ort.env.wasm.wasmPaths : undefined,
+      urlsBase: new URL('./', location.href).href,
+      modelUrl: opts.modelUrl,
+      workerUrl: new URL('doclayout.worker.js', location.href).href,
+      loadModelBuffer: function() { return fetchModelViaExtension(opts.modelUrls || [opts.modelUrl]); },
+      wantsWebgpu: !!webgpuEnabled
+    });
+    if (!layout) {
+      console.warn('[ImageTrans] Layout analysis is not available, grouping by proximity.');
+    }
+  }
+
+  function layoutIsActive() {
+    return layoutMethod !== null && layoutMethod !== undefined;
+  }
+
+  // Merge the OCR lines: with layout analysis on, into panels — by the
+  // detected layout regions for PP-DocLayoutV3 (and then ordered by the
+  // model's reading order) or by proximity for the heuristic method;
+  // otherwise by geometry alone.
+  function mergeLines(items, sourceLang, xSpacing, ySpacing, regions) {
+    if (layoutIsActive() && typeof PanelMerger !== 'undefined') {
+      return Layout.merge(items, sourceLang, xSpacing, ySpacing, regions);
+    }
+    return mergeTextBoxes(items, sourceLang, xSpacing, ySpacing);
+  }
+
+  // Detect the layout regions for an image. Any failure is non-fatal: the
+  // lines stay grouped by PanelMerger's proximity clustering instead.
+  async function detectLayoutRegions(imageDataURL) {
+    if (!layout) return [];
+    try {
+      return await layout.detect(imageDataURL);
+    } catch (e) {
+      console.warn('[ImageTrans] Layout analysis failed:', e);
+      return [];
+    }
+  }
+
   // --- 合并逻辑 ---
   function mergeTextBoxes(items, sourceLang, xSpacing, ySpacing) {
     if (items.length === 0) return [];
@@ -661,8 +752,12 @@
 
     if (srcItems.length === 0) return [];
 
-    // Merge neighboring text blocks
-    var mergedGroups = mergeTextBoxes(srcItems, sourceLang, xSpacing, ySpacing);
+    // With PP-DocLayoutV3, detect the layout regions for the grouping. A
+    // layout analyzer that was running when this request came in still
+    // governs the grouping, even if a later init (e.g. for another language)
+    // has already disposed of it.
+    var regions = layoutIsActive() && layout ? await detectLayoutRegions(imageDataURL) : [];
+    var mergedGroups = mergeLines(srcItems, sourceLang, xSpacing, ySpacing, regions);
 
     var boxes = [];
     mergedGroups.forEach(function(group) {
@@ -708,8 +803,14 @@
       });
     });
 
+    // With PP-DocLayoutV3, detect the layout regions for the grouping. A
+    // layout analyzer that was running when this request came in still
+    // governs the grouping, even if a later init (e.g. for another language)
+    // has already disposed of it.
+    const regions = layoutIsActive() && layout ? await detectLayoutRegions(imageDataURL) : [];
+
     // 合并相邻文本块
-    const mergedGroups = mergeTextBoxes(srcItems, sourceLang, xSpacing, ySpacing);
+    const mergedGroups = mergeLines(srcItems, sourceLang, xSpacing, ySpacing, regions);
 
     // 转换为 ImageTrans 需要的格式
     const boxes = [];
@@ -740,7 +841,7 @@
         // request is still running would swap sessions out from under it.
         runQueued(async function() {
           try {
-            await init(data.detPath, data.recPath, data.dicPath, data.modelKey || 'default', data.wasmPath, data.extraParams, data.executionProvider, data.dicText);
+            await init(data.detPath, data.recPath, data.dicPath, data.modelKey || 'default', data.wasmPath, data.extraParams, data.executionProvider, data.dicText, data.layoutOptions);
             postToHost({
               source: 'imagetrans-extension',
               type: 'PADDLE_INIT_RESULT',

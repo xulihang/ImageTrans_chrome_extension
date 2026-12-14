@@ -399,6 +399,20 @@
       </div>
       <div class="form-row">
         <label class="checkbox-label">
+          <input id="layoutAnalysis" type="checkbox" checked />
+          <span data-i18n="options_layout_analysis">Analyze the layout when merging text (group by paragraph or balloon)</span>
+        </label>
+        <span style="font-size:12px;color:var(--text-secondary);" data-i18n="options_layout_analysis_hint">Use PP-DocLayoutV3 to detect text regions and merge the recognized lines by region instead of by geometry, and order the blocks by the model's reading order.</span>
+      </div>
+      <div class="form-row">
+        <label for="layoutAnalysisMethod" data-i18n="options_layout_analysis_method">Layout analysis method</label>
+        <select id="layoutAnalysisMethod">
+          <option value="heuristic" data-i18n="options_layout_method_heuristic">Group by proximity (no model)</option>
+          <option value="ppdoclayout" selected data-i18n="options_layout_method_ppdoclayout">PP-DocLayoutV3 (downloaded on first use)</option>
+        </select>
+      </div>
+      <div class="form-row">
+        <label class="checkbox-label">
           <input id="useYOLODetection" type="checkbox" />
           <span data-i18n="options_use_yolo_detection">Use YOLOv8 for text line detection</span>
         </label>

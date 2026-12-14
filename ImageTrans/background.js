@@ -399,7 +399,25 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   } else if (request.action === "fetchModel") {
     (async () => {
       try {
-        const arrayBuffer = await fetchAndCacheModel(request.url);
+        // request.urls: candidate URLs in order of preference, each tried
+        // until one is available (typed arrays can't cross the message
+        // channel, hence the array copy); request.url: a single URL.
+        const urls = request.urls && request.urls.length ? request.urls : [request.url];
+        let arrayBuffer = null;
+        let lastError = null;
+        for (const url of urls) {
+          if (!url) continue;
+          try {
+            arrayBuffer = await fetchAndCacheModel(url);
+            break;
+          } catch (err) {
+            lastError = err;
+            console.warn('Model fetch failed:', url, err && err.message);
+          }
+        }
+        if (!arrayBuffer) {
+          throw lastError || new Error('Failed to fetch model');
+        }
         // Convert to base64 for reliable transfer through postMessage chain
         // (ArrayBuffer can be problematic across SW -> content script -> page)
         const bytes = new Uint8Array(arrayBuffer);

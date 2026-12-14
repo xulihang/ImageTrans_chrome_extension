@@ -1,5 +1,13 @@
 # Changelog
 
+## Version 5.93
+**Released Dec 14, 2026**
+
+- Add layout analysis for merging OCR lines: group the lines into panels (paragraphs or speech balloons) and order the blocks by reading order. On by default, with the method "Group by proximity (no model)"; switch to PP-DocLayoutV3 (text regions detected by the model, downloaded on first use) for more accurate grouping
+- New option: analyze the layout when merging text
+
+---
+
 ## Version 5.92
 **Released Oct 21, 2026**
 

@@ -1,6 +1,6 @@
 {
   "name": "__MSG_ext_name__",
-  "version": "5.92",
+  "version": "5.93",
   "description": "__MSG_ext_desc__",
   "default_locale": "en",
   "permissions": ["storage","activeTab","contextMenus","clipboardWrite","declarativeNetRequest"],
@@ -69,6 +69,9 @@
         "paddleocr/opencv.js",
         "paddleocr/ort.min.js",
         "paddleocr/esearch-ocr/dist/esearch-ocr.umd.js",
+        "paddleocr/panelmerger.js",
+        "paddleocr/doclayout.js",
+        "paddleocr/doclayout.worker.js",
         "paddleocr/page-ocr.js",
         "paddleocr/tiny/ppocrv6_tiny_dict.txt",
         "paddleocr/rec.onnx",

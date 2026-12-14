@@ -98,6 +98,20 @@ var furiganaLoaded = false;
 var furiganaPendingRequests = {};
 var xSpacing = 15;
 var ySpacing = 15;
+// Layout analysis: group the OCR lines into panels (speech balloons or
+// paragraphs) before merging and order the blocks by reading order. The
+// method is "heuristic" (panels estimated from line alignment and proximity,
+// no model) or "ppdoclayout" (regions detected with PP-DocLayoutV3). When the
+// layout analysis checkbox is off, lines are merged geometrically as before.
+var layoutAnalysis = true;
+var layoutAnalysisMethod = 'heuristic';
+// Primary source, plus the GitHub Pages mirror as the fallback. Fetched and
+// cached by the background worker, like the PaddleOCR models.
+var LAYOUT_MODEL_URLS = [
+    'https://modelscope.cn/models/chenmohan/web-sdk-pp-doclayoutv3/resolve/master/model-fp16.onnx',
+    'https://chenmohan123.github.io/web-sdk-PP-DocLayoutV3/models/model-fp16.onnx'
+];
+var LAYOUT_FALLBACK_MODEL_URL = chrome.runtime.getURL('paddleocr/doclayout-model.onnx');
 var saveTranslationResult = false;
 var useTranslationCache = false;
 var autoScroll = false;
@@ -356,6 +370,8 @@ chrome.storage.sync.get({
     ttsContinuous: false,
     xSpacing: 15,
     ySpacing: 15,
+    layoutAnalysis: true,
+    layoutAnalysisMethod: 'heuristic',
     saveTranslationResult: false,
     useTranslationCache: false,
     autoScroll: false,
@@ -458,6 +474,12 @@ chrome.storage.sync.get({
     }
     if (items.ySpacing != undefined) {
         ySpacing = items.ySpacing;
+    }
+    if (items.layoutAnalysis != undefined) {
+        layoutAnalysis = items.layoutAnalysis === true;
+    }
+    if (items.layoutAnalysisMethod) {
+        layoutAnalysisMethod = items.layoutAnalysisMethod;
     }
     if (items.sendRequestsViaBackground != undefined) {
         sendRequestsViaBackground = items.sendRequestsViaBackground;
@@ -2366,7 +2388,7 @@ function paddleMessageListener(event) {
     } else if (data.type === 'FETCH_MODEL') {
         // Forward model fetch request to background service worker
         // The SW handles caching (IndexedDB) and downloading
-        chrome.runtime.sendMessage({action: 'fetchModel', url: data.url}).then(function(response) {
+        chrome.runtime.sendMessage({action: 'fetchModel', url: data.url, urls: data.urls || [data.url]}).then(function(response) {
             replyToPaddleSource(event, {
                 source: 'imagetrans-extension',
                 type: 'FETCH_MODEL_RESULT',
@@ -2397,6 +2419,10 @@ function injectPaddleLibrariesIntoPage() {
         loadLibrary(chrome.runtime.getURL('paddleocr/ort.min.js'), 'text/javascript')
     ]).then(function() {
         return loadLibrary(chrome.runtime.getURL('paddleocr/esearch-ocr/dist/esearch-ocr.umd.js'), 'text/javascript');
+    }).then(function() {
+        return loadLibrary(chrome.runtime.getURL('paddleocr/panelmerger.js'), 'text/javascript');
+    }).then(function() {
+        return loadLibrary(chrome.runtime.getURL('paddleocr/doclayout.js'), 'text/javascript');
     }).then(function() {
         return loadLibrary(chrome.runtime.getURL('paddleocr/page-ocr.js'), 'text/javascript');
     });
@@ -2436,6 +2462,17 @@ function ensurePaddleModel(sourceLang) {
     }).catch(function() {
         return null;
     }).then(function(dicText) {
+        // Layout analysis options for the OCR side. layoutAnalysis on with
+        // the heuristic method needs no model: panels are estimated from the
+        // lines. With PP-DocLayoutV3 the model becomes available (listed
+        // first, so the background worker falls back to the mirror / bundled
+        // copy when one can't be fetched). Off: none of the URLs is offered
+        // and nothing is downloaded.
+        var layoutEnabled = layoutAnalysis === true;
+        var useLayoutModel = layoutEnabled && layoutAnalysisMethod === 'ppdoclayout';
+        var layoutModelUrls = useLayoutModel
+            ? LAYOUT_MODEL_URLS.concat([LAYOUT_FALLBACK_MODEL_URL])
+            : null;
         return new Promise(function(resolve, reject) {
             paddleInitResolver = {resolve: resolve, reject: reject};
             postToPaddle({
@@ -2449,10 +2486,29 @@ function ensurePaddleModel(sourceLang) {
                 wasmPath: chrome.runtime.getURL('paddleocr/'),
                 executionProvider: effectiveExecutionProvider(),
                 extraParams: paddleOCRParams,
+                layoutOptions: layoutEnabled ? {
+                    enabled: true,
+                    method: layoutAnalysisMethod,
+                    modelUrl: layoutModelUrls ? LAYOUT_MODEL_URLS[0] : null,
+                    modelUrls: layoutModelUrls || [],
+                    ortUrls: layoutModelUrls ? layoutOrtUrls() : []
+                } : { enabled: false },
                 requestId: 'init_' + modelInfo.modelKey
             });
         });
     });
+}
+
+// ONNX Runtime builds the layout worker (and a page-injected stack that has
+// not loaded ORT yet) can import the layout model with. The bundled build
+// matches the wasm files shipped in paddleocr/; the CDN builds are the
+// fallbacks for the sandbox where the extension files can't be imported.
+function layoutOrtUrls() {
+    return [
+        chrome.runtime.getURL('paddleocr/ort.min.js'),
+        'https://registry.npmmirror.com/onnxruntime-web/1.25.1/files/dist/ort.min.js',
+        'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.25.1/dist/ort.min.js'
+    ];
 }
 
 function doPaddleOCRRequest(dataURL, sourceLang, scale) {
@@ -5970,6 +6026,13 @@ chrome.storage.onChanged.addListener(function(changes, areaName) {
     if (changes.addFuriganaToSource !== undefined) addFuriganaToSource = changes.addFuriganaToSource.newValue;
     if (changes.xSpacing !== undefined) xSpacing = changes.xSpacing.newValue;
     if (changes.ySpacing !== undefined) ySpacing = changes.ySpacing.newValue;
+    if (changes.layoutAnalysis !== undefined) layoutAnalysis = changes.layoutAnalysis.newValue === true;
+    if (changes.layoutAnalysisMethod) layoutAnalysisMethod = changes.layoutAnalysisMethod.newValue;
+    if (changes.layoutAnalysis !== undefined || changes.layoutAnalysisMethod !== undefined) {
+        // Settings are baked into the OCR side's init options: re-init there
+        // on the next OCR call (a no-op when nothing changed).
+        paddleInitDone = false;
+    }
 
     if (changes.showFloatingButton) {
         showFloatingButton = changes.showFloatingButton.newValue;

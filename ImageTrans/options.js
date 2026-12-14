@@ -184,6 +184,8 @@ function save() {
   const paddleOCRParams = document.getElementById("paddleOCRParams").value.trim();
   const xSpacing = parseInt(document.getElementById("xSpacing").value) || 15;
   const ySpacing = parseInt(document.getElementById("ySpacing").value) || 15;
+  const layoutAnalysis = document.getElementById("layoutAnalysis").checked;
+  const layoutAnalysisMethod = document.getElementById("layoutAnalysisMethod").value;
   const sendRequestsViaBackground = document.getElementById("sendRequestsViaBackground").checked;
   const addPinyinToSource = document.getElementById("addPinyinToSource").checked;
   const addFuriganaToSource = document.getElementById("addFuriganaToSource").checked;
@@ -240,6 +242,8 @@ function save() {
     screenCaptureInstantOCR: screenCaptureInstantOCR,
     xSpacing: xSpacing,
     ySpacing: ySpacing,
+    layoutAnalysis: layoutAnalysis,
+    layoutAnalysisMethod: layoutAnalysisMethod,
     uiLanguage: uiLanguage,
     saveTranslationResult: saveTranslationResult,
     useTranslationCache: useTranslationCache,
@@ -283,6 +287,8 @@ function load() {
     paddleOCRParams: PADDLE_OCR_DEFAULT_PARAMS,
     xSpacing: 15,
     ySpacing: 15,
+    layoutAnalysis: true,
+    layoutAnalysisMethod: 'heuristic',
     sendRequestsViaBackground: false,
     addPinyinToSource: false,
     addFuriganaToSource: false,
@@ -354,6 +360,8 @@ function load() {
     document.getElementById("paddleExecutionProvider").value = items.paddleExecutionProvider || 'webgpu';
     document.getElementById("xSpacing").value = items.xSpacing;
     document.getElementById("ySpacing").value = items.ySpacing;
+    document.getElementById("layoutAnalysis").checked = items.layoutAnalysis === true;
+    document.getElementById("layoutAnalysisMethod").value = items.layoutAnalysisMethod || 'heuristic';
     if (items.uiLanguage) {
       document.getElementById("uiLanguage").value = items.uiLanguage;
     }
