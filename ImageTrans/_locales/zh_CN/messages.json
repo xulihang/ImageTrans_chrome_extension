@@ -139,6 +139,7 @@
   "setup_guide_error_local_server": { "message": "无法连接本地 ImageTrans 服务器。请先启动本机的 ImageTrans，或改用其它模式：远程服务器或本地模式。" },
   "setup_guide_error_remote_url": { "message": "请输入服务器 URL。" },
   "setup_guide_error_langpair": { "message": "本地模式需要指定语言对，请选择源语言和目标语言。" },
+  "setup_guide_error_langpair_remote": { "message": "远程服务器需要指定语言对，请选择源语言和目标语言。" },
 
   "lang_arabic": { "message": "阿拉伯语" },
   "lang_english": { "message": "英语" },

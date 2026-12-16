@@ -5788,6 +5788,10 @@ function showSetupGuide(resolve) {
                     }
                     if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
                     newServerURL = url;
+                    if (srcLang === 'auto' || tgtLang === 'auto') {
+                        showError(t('setup_guide_error_langpair_remote'));
+                        return;
+                    }
                 }
             } else if (srcLang === 'auto' || tgtLang === 'auto') {
                 showError(t('setup_guide_error_langpair'));

@@ -139,6 +139,7 @@
   "setup_guide_error_local_server": { "message": "Cannot connect to the local ImageTrans server. Please start ImageTrans on this computer, or choose another mode: Remote server or Local mode." },
   "setup_guide_error_remote_url": { "message": "Please enter a server URL." },
   "setup_guide_error_langpair": { "message": "Local mode needs a specific language pair. Please choose the source and target languages." },
+  "setup_guide_error_langpair_remote": { "message": "Remote server needs a specific language pair. Please choose the source and target languages." },
 
   "lang_arabic": { "message": "Arabic" },
   "lang_english": { "message": "English" },
