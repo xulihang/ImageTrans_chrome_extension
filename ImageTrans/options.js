@@ -206,6 +206,7 @@ function save() {
   }
 
   chrome.storage.sync.set({
+    setupDone: true,
     serverURL: URL,
     pickingWay: pickingWay,
     useCanvas: useCanvas,
