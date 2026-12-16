@@ -302,6 +302,12 @@
   "options_text_repair_hint": { "message": "用白色、与局部背景相近的颜色，或什么都不填充，来填充译文文字背后的区域。" },
   "options_view_cache": { "message": "查看缓存结果" },
 
+  "options_reset": { "message": "重置" },
+  "options_reset_button": { "message": "重置所有设置" },
+  "options_reset_hint": { "message": "清除所有已保存的设置（包括首次使用引导的完成状态）并恢复默认值。" },
+  "options_reset_confirm": { "message": "确定清除所有已保存的设置并恢复默认值吗？此操作无法撤销。" },
+  "alert_reset_done": { "message": "所有设置已重置为默认值。" },
+
   "cache_title": { "message": "ImageTrans 缓存" },
   "cache_refresh": { "message": "刷新" },
   "cache_clear_all": { "message": "清空全部" },

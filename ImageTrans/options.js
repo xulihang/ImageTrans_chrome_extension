@@ -428,6 +428,14 @@ window.onload = async function (){
   document.getElementById("viewCacheButton").addEventListener("click",function(){
     chrome.tabs.create({url: chrome.runtime.getURL("cache.html")});
   })
+  document.getElementById("resetButton").addEventListener("click",function(){
+    if (!confirm(getMessage("options_reset_confirm"))) return;
+    chrome.storage.sync.clear(function(){
+      chrome.runtime.sendMessage({action: "updateCORSStatus", enabled: true}, function(){});
+      alert(getMessage("alert_reset_done"));
+      window.location.reload();
+    });
+  })
   document.getElementById("publicServerButton").addEventListener("click",function(){
     document.getElementById("serverURL").value = "https://service.basiccat.org:51043";
   })

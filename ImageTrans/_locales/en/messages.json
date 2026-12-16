@@ -302,6 +302,12 @@
   "options_text_repair_hint": { "message": "Fill the area behind the translated text with white, a color matched to the local background, or nothing." },
   "options_view_cache": { "message": "View cached results" },
 
+  "options_reset": { "message": "Reset" },
+  "options_reset_button": { "message": "Reset all settings" },
+  "options_reset_hint": { "message": "Clear all saved settings (including the first-run setup guide state) and restore defaults." },
+  "options_reset_confirm": { "message": "Clear all saved settings and restore defaults? This cannot be undone." },
+  "alert_reset_done": { "message": "All settings have been reset to defaults." },
+
   "cache_title": { "message": "ImageTrans Cache" },
   "cache_refresh": { "message": "Refresh" },
   "cache_clear_all": { "message": "Clear all" },
