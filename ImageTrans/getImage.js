@@ -659,6 +659,17 @@ async function doFetch(url, options) {
 }
 
 async function ajax(src,img,checkData,showOverlay){
+    if (!(await ensureSetupDone())) {
+        document.body.classList.remove("imagetrans-wait");
+        if (autoTranslating) {
+            stopAutoTranslate();
+            var allImgs = document.getElementsByTagName("img");
+            for (var oi = 0; oi < allImgs.length; oi++) {
+                hideTranslatingOverlay(allImgs[oi]);
+            }
+        }
+        return;
+    }
     if (useOpenAI) {
         return ajaxOpenAI(src, img, checkData, showOverlay);
     }
@@ -4711,6 +4722,17 @@ function resetToolbarButton() {
 }
 
 function processScreenOCR(dataURL) {
+    ensureSetupDone().then(function(ok) {
+        if (!ok) {
+            resetToolbarButton();
+            hideCameraProcessing();
+            return;
+        }
+        processScreenOCRInner(dataURL);
+    });
+}
+
+function processScreenOCRInner(dataURL) {
     if (sourceLang === "auto" && (translationMode === "local" || screenCaptureServerFailed)) {
         alert(chrome.i18n.getMessage("alert_set_langpair"));
         chrome.runtime.sendMessage("showOptions");
@@ -5393,6 +5415,440 @@ function createShadowHost() {
     return shadow;
 }
 
+// === First-run setup guide ===
+// Shown before the first translation call so new users pick how the extension
+// reaches ImageTrans instead of silently hitting a local server that isn't
+// running.
+
+var LOCAL_IMAGETRANS_SERVER_URL = "https://local.basiccat.org:51043";
+var REMOTE_IMAGETRANS_SERVER_URL = "https://service.basiccat.org:51043";
+
+var setupDone = false;
+var setupDoneChecked = false;
+var setupGuidePromise = null;
+var setupGuideHost = null;
+var setupGuideResolve = null;
+
+var SETUP_LANGUAGE_KEYS = [
+    ["lang_arabic", "ar"], ["lang_english", "en"], ["lang_chinese", "zh"],
+    ["lang_japanese", "ja"], ["lang_korean", "ko"], ["lang_french", "fr"],
+    ["lang_italian", "it"], ["lang_spanish", "es"], ["lang_russian", "ru"],
+    ["lang_portuguese", "pt"], ["lang_indonesian", "id"], ["lang_vietnamese", "vi"],
+    ["lang_thai", "th"], ["lang_malay", "ms"], ["lang_hindi", "hi"],
+    ["lang_bengali", "bn"], ["lang_urdu", "ur"], ["lang_persian", "fa"],
+    ["lang_turkish", "tr"], ["lang_german", "de"], ["lang_tamil", "ta"],
+    ["lang_telugu", "te"], ["lang_marathi", "mr"], ["lang_gujarati", "gu"],
+    ["lang_kannada", "kn"], ["lang_malayalam", "ml"], ["lang_punjabi", "pa"],
+    ["lang_nepali", "ne"], ["lang_sinhala", "si"], ["lang_hebrew", "he"],
+    ["lang_swahili", "sw"], ["lang_amharic", "am"], ["lang_hausa", "ha"],
+    ["lang_yoruba", "yo"], ["lang_zulu", "zu"], ["lang_afrikaans", "af"],
+    ["lang_dutch", "nl"], ["lang_polish", "pl"], ["lang_ukrainian", "uk"],
+    ["lang_romanian", "ro"], ["lang_greek", "el"], ["lang_czech", "cs"],
+    ["lang_swedish", "sv"], ["lang_danish", "da"], ["lang_norwegian", "no"],
+    ["lang_finnish", "fi"], ["lang_hungarian", "hu"], ["lang_serbian", "sr"],
+    ["lang_croatian", "hr"], ["lang_slovak", "sk"], ["lang_slovenian", "sl"],
+    ["lang_bulgarian", "bg"], ["lang_macedonian", "mk"], ["lang_albanian", "sq"],
+    ["lang_bosnian", "bs"], ["lang_lithuanian", "lt"], ["lang_latvian", "lv"],
+    ["lang_estonian", "et"], ["lang_icelandic", "is"], ["lang_irish", "ga"],
+    ["lang_welsh", "cy"], ["lang_catalan", "ca"], ["lang_galician", "gl"],
+    ["lang_basque", "eu"], ["lang_maltese", "mt"], ["lang_azerbaijani", "az"],
+    ["lang_kazakh", "kk"], ["lang_uzbek", "uz"], ["lang_kyrgyz", "ky"],
+    ["lang_tajik", "tg"], ["lang_mongolian", "mn"], ["lang_armenian", "hy"],
+    ["lang_georgian", "ka"], ["lang_khmer", "km"], ["lang_lao", "lo"],
+    ["lang_burmese", "my"], ["lang_filipino", "tl"], ["lang_javanese", "jv"],
+    ["lang_sundanese", "su"], ["lang_yiddish", "yi"], ["lang_pashto", "ps"],
+    ["lang_kurdish", "ku"], ["lang_sindhi", "sd"], ["lang_uyghur", "ug"],
+    ["lang_auto", "auto"]
+];
+
+function ensureSetupDone() {
+    if (setupDoneChecked && setupDone) {
+        return Promise.resolve(true);
+    }
+    if (setupGuidePromise) {
+        return setupGuidePromise;
+    }
+    var readPromise;
+    if (setupDoneChecked) {
+        readPromise = Promise.resolve();
+    } else {
+        readPromise = new Promise(function(resolve) {
+            try {
+                chrome.storage.sync.get({ setupDone: false }, function(items) {
+                    setupDone = !!(items && items.setupDone);
+                    setupDoneChecked = true;
+                    resolve();
+                });
+            } catch (e) {
+                setupDoneChecked = true;
+                resolve();
+            }
+        });
+    }
+    setupGuidePromise = readPromise.then(function() {
+        if (setupDone) return true;
+        return new Promise(function(resolve) {
+            showSetupGuide(resolve);
+        });
+    }).then(function(result) {
+        setupGuidePromise = null;
+        return result;
+    }, function() {
+        setupGuidePromise = null;
+        return false;
+    });
+    return setupGuidePromise;
+}
+
+function checkLocalServerAvailable(url) {
+    return new Promise(function(resolve) {
+        var settled = false;
+        var timer = setTimeout(function() {
+            if (!settled) {
+                settled = true;
+                resolve(false);
+            }
+        }, 5000);
+        var done = function(ok) {
+            if (!settled) {
+                settled = true;
+                clearTimeout(timer);
+                resolve(ok);
+            }
+        };
+        try {
+            doFetch(url, { method: "GET", cache: "no-store" }).then(function(resp) {
+                done(!!(resp && (resp.ok || (typeof resp.status === "number" && resp.status > 0))));
+            }).catch(function() {
+                done(false);
+            });
+        } catch (e) {
+            done(false);
+        }
+    });
+}
+
+function closeSetupGuide() {
+    if (setupGuideHost) {
+        setupGuideHost.remove();
+        setupGuideHost = null;
+    }
+    setupGuideResolve = null;
+}
+
+function showSetupGuide(resolve) {
+    if (setupGuideHost) {
+        resolve(false);
+        return;
+    }
+    setupGuideResolve = resolve;
+
+    var shadow = createShadowHost();
+    setupGuideHost = shadow.host;
+
+    var style = document.createElement('style');
+    style.textContent =
+        '* { box-sizing: border-box; }' +
+        '.it-setup-backdrop { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.6); display: flex; align-items: center; justify-content: center; padding: 16px; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }' +
+        '.it-setup-card { position: relative; background: #fff; border-radius: 12px; padding: 24px; width: 100%; max-width: 520px; max-height: 88vh; overflow-y: auto; box-shadow: 0 8px 32px rgba(0,0,0,0.3); color: #2d3748; line-height: 1.5; font-size: 13px; text-align: left; }' +
+        '.it-setup-card h2 { margin: 0 0 4px; font-size: 18px; font-weight: 700; color: #2d3748; padding: 0 28px 0 0; }' +
+        '.it-setup-subtitle { margin: 0 0 18px; color: #718096; font-size: 13px; }' +
+        '.it-setup-close { position: absolute; top: 12px; right: 12px; width: 28px; height: 28px; padding: 0; border: none; border-radius: 6px; background: transparent; color: #a0aec0; font-size: 18px; line-height: 1; cursor: pointer; }' +
+        '.it-setup-close:hover { background: #f1f5f9; color: #4a5568; }' +
+        '.it-setup-section { margin-bottom: 16px; }' +
+        '.it-setup-label { font-size: 11px; font-weight: 700; color: #718096; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 8px; }' +
+        '.it-setup-options { display: flex; flex-direction: column; gap: 8px; }' +
+        '.it-setup-option { display: flex; align-items: flex-start; gap: 10px; padding: 12px; border: 2px solid #e2e8f0; border-radius: 8px; cursor: pointer; background: #fff; transition: border-color 0.15s; margin: 0; }' +
+        '.it-setup-option:hover { border-color: #4a6cf7; }' +
+        '.it-setup-option.selected { border-color: #4a6cf7; background: rgba(74,108,247,0.05); }' +
+        '.it-setup-option input[type="radio"] { accent-color: #4a6cf7; width: 16px; height: 16px; margin: 2px 0 0; flex-shrink: 0; }' +
+        '.it-setup-option-content { min-width: 0; }' +
+        '.it-setup-option-content strong { display: block; font-size: 14px; font-weight: 600; color: #2d3748; margin-bottom: 2px; }' +
+        '.it-setup-option-content span { display: block; font-size: 12px; color: #718096; line-height: 1.45; }' +
+        '.it-setup-url { margin-top: 8px; }' +
+        '.it-setup-url input { width: 100%; padding: 8px 10px; border: 1px solid #e2e8f0; border-radius: 6px; font-size: 13px; color: #2d3748; background: #fff; outline: none; }' +
+        '.it-setup-url input:focus { border-color: #4a6cf7; box-shadow: 0 0 0 3px rgba(74,108,247,0.12); }' +
+        '.it-setup-row { display: flex; gap: 10px; align-items: center; }' +
+        '.it-setup-row label { display: flex; flex: 1; align-items: center; gap: 6px; font-size: 12px; color: #718096; min-width: 0; margin: 0; }' +
+        '.it-setup-row span { flex-shrink: 0; }' +
+        '.it-setup-row select { flex: 1; min-width: 0; padding: 7px 8px; border: 1px solid #e2e8f0; border-radius: 6px; font-size: 13px; color: #2d3748; background: #fff; outline: none; }' +
+        '.it-setup-row select:focus { border-color: #4a6cf7; box-shadow: 0 0 0 3px rgba(74,108,247,0.12); }' +
+        '.it-setup-error { display: none; margin: 0 0 12px; padding: 10px 12px; border: 1px solid #fed7d7; background: #fff5f5; color: #c53030; border-radius: 6px; font-size: 12px; line-height: 1.45; }' +
+        '.it-setup-warning { display: none; margin: 0 0 12px; padding: 10px 12px; border: 1px solid #fbd38d; background: #fffaf0; color: #975a16; border-radius: 6px; font-size: 12px; line-height: 1.45; }' +
+        '.it-setup-confirm { width: 100%; padding: 11px 14px; border: none; border-radius: 8px; background: #4a6cf7; color: #fff; font-size: 15px; font-weight: 600; cursor: pointer; font-family: inherit; }' +
+        '.it-setup-confirm:hover { background: #3b5de7; }' +
+        '.it-setup-confirm:disabled { opacity: 0.6; cursor: default; }' +
+        '@media (max-width: 600px) { .it-setup-card { padding: 18px 14px; } .it-setup-row { flex-direction: column; align-items: stretch; gap: 8px; } }';
+    shadow.appendChild(style);
+
+    var backdrop = document.createElement('div');
+    backdrop.className = 'it-setup-backdrop';
+    backdrop.addEventListener('click', function(e) { e.stopPropagation(); });
+    shadow.appendChild(backdrop);
+
+    var card = document.createElement('div');
+    card.className = 'it-setup-card';
+    card.setAttribute('role', 'dialog');
+    card.setAttribute('aria-modal', 'true');
+    card.addEventListener('click', function(e) { e.stopPropagation(); });
+    backdrop.appendChild(card);
+
+    function t(key) {
+        var msg = chrome.i18n.getMessage(key);
+        return msg || key;
+    }
+    function el(tag, cls, text) {
+        var node = document.createElement(tag);
+        if (cls) node.className = cls;
+        if (text !== undefined && text !== null) node.textContent = text;
+        return node;
+    }
+    function buildOption(name, value, title, desc, checked) {
+        var label = el('label', 'it-setup-option' + (checked ? ' selected' : ''));
+        var input = document.createElement('input');
+        input.type = 'radio';
+        input.name = name;
+        input.value = value;
+        input.checked = !!checked;
+        var content = el('div', 'it-setup-option-content');
+        content.appendChild(el('strong', '', title));
+        content.appendChild(el('span', '', desc));
+        label.appendChild(input);
+        label.appendChild(content);
+        return { label: label, input: input };
+    }
+    function finish(ok) {
+        var cb = setupGuideResolve;
+        closeSetupGuide();
+        if (cb) cb(ok);
+    }
+
+    var closeBtn = el('button', 'it-setup-close', '✕');
+    closeBtn.type = 'button';
+    closeBtn.setAttribute('aria-label', t('setup_guide_close'));
+    closeBtn.addEventListener('click', function() { finish(false); });
+    card.appendChild(closeBtn);
+
+    card.appendChild(el('h2', '', t('setup_guide_title')));
+    card.appendChild(el('p', 'it-setup-subtitle', t('setup_guide_subtitle')));
+
+    // Translation method
+    var currentMode = translationMode === 'local' ? 'local' : 'imagetrans';
+    var modeSection = el('div', 'it-setup-section');
+    modeSection.appendChild(el('div', 'it-setup-label', t('setup_guide_method')));
+    var modeOptions = el('div', 'it-setup-options');
+    var serverOpt = buildOption('imagetrans-setup-mode', 'imagetrans',
+        t('setup_guide_mode_server'), t('setup_guide_mode_server_desc'), currentMode === 'imagetrans');
+    var localOpt = buildOption('imagetrans-setup-mode', 'local',
+        t('setup_guide_mode_local'), t('setup_guide_mode_local_desc'), currentMode === 'local');
+    modeOptions.appendChild(serverOpt.label);
+    modeOptions.appendChild(localOpt.label);
+    modeSection.appendChild(modeOptions);
+    card.appendChild(modeSection);
+
+    // Server choice (local server by default, remote optional)
+    var initialURL = serverURL || LOCAL_IMAGETRANS_SERVER_URL;
+    var initialLocal = initialURL === LOCAL_IMAGETRANS_SERVER_URL;
+    var serverSection = el('div', 'it-setup-section');
+    serverSection.appendChild(el('div', 'it-setup-label', t('setup_guide_server')));
+    var serverOptions = el('div', 'it-setup-options');
+    var localServerOpt = buildOption('imagetrans-setup-server', 'local',
+        t('setup_guide_server_local'),
+        t('setup_guide_server_local_desc') + ' (' + LOCAL_IMAGETRANS_SERVER_URL + ')',
+        initialLocal);
+    var remoteServerOpt = buildOption('imagetrans-setup-server', 'remote',
+        t('setup_guide_server_remote'), t('setup_guide_server_remote_desc'), !initialLocal);
+    serverOptions.appendChild(localServerOpt.label);
+    serverOptions.appendChild(remoteServerOpt.label);
+    serverSection.appendChild(serverOptions);
+    var remoteUrlWrap = el('div', 'it-setup-url');
+    var remoteUrlInput = document.createElement('input');
+    remoteUrlInput.type = 'text';
+    remoteUrlInput.spellcheck = false;
+    remoteUrlInput.value = initialLocal ? REMOTE_IMAGETRANS_SERVER_URL : initialURL;
+    remoteUrlInput.setAttribute('aria-label', t('setup_guide_server_url'));
+    remoteUrlWrap.appendChild(remoteUrlInput);
+    serverSection.appendChild(remoteUrlWrap);
+    card.appendChild(serverSection);
+
+    // Languages (default to auto)
+    var langSection = el('div', 'it-setup-section');
+    langSection.appendChild(el('div', 'it-setup-label', t('setup_guide_languages')));
+    var langRow = el('div', 'it-setup-row');
+    var srcLabel = el('label', '');
+    var srcSelect = document.createElement('select');
+    var tgtLabel = el('label', '');
+    var tgtSelect = document.createElement('select');
+    SETUP_LANGUAGE_KEYS.forEach(function(pair) {
+        var name = t(pair[0]);
+        srcSelect.appendChild(new Option(name, pair[1]));
+        tgtSelect.appendChild(new Option(name, pair[1]));
+    });
+    srcSelect.value = sourceLang || 'auto';
+    if (srcSelect.value !== (sourceLang || 'auto')) srcSelect.value = 'auto';
+    tgtSelect.value = targetLang || 'auto';
+    if (tgtSelect.value !== (targetLang || 'auto')) tgtSelect.value = 'auto';
+    srcLabel.appendChild(el('span', '', t('setup_guide_source_lang')));
+    srcLabel.appendChild(srcSelect);
+    tgtLabel.appendChild(el('span', '', t('setup_guide_target_lang')));
+    tgtLabel.appendChild(tgtSelect);
+    langRow.appendChild(srcLabel);
+    langRow.appendChild(tgtLabel);
+    langSection.appendChild(langRow);
+    card.appendChild(langSection);
+
+    // Image type (local PaddleOCR mode only)
+    var currentContent = layoutAnalysis === false ? 'general' : 'comic';
+    var contentSection = el('div', 'it-setup-section');
+    contentSection.appendChild(el('div', 'it-setup-label', t('setup_guide_image_type')));
+    var contentOptions = el('div', 'it-setup-options');
+    var generalOpt = buildOption('imagetrans-setup-content', 'general',
+        t('setup_guide_content_general'), t('setup_guide_content_general_desc'), currentContent === 'general');
+    var comicOpt = buildOption('imagetrans-setup-content', 'comic',
+        t('setup_guide_content_comic'), t('setup_guide_content_comic_desc'), currentContent === 'comic');
+    contentOptions.appendChild(generalOpt.label);
+    contentOptions.appendChild(comicOpt.label);
+    contentSection.appendChild(contentOptions);
+    card.appendChild(contentSection);
+
+    var errorEl = el('div', 'it-setup-error', '');
+    card.appendChild(errorEl);
+    var warningEl = el('div', 'it-setup-warning', '');
+    card.appendChild(warningEl);
+
+    var confirmBtn = el('button', 'it-setup-confirm', t('setup_guide_confirm'));
+    confirmBtn.type = 'button';
+    card.appendChild(confirmBtn);
+
+    function getChecked(name) {
+        var input = card.querySelector('input[name="' + name + '"]:checked');
+        return input ? input.value : null;
+    }
+    function updateOptionStyles(name) {
+        var inputs = card.querySelectorAll('input[name="' + name + '"]');
+        for (var i = 0; i < inputs.length; i++) {
+            var label = inputs[i].closest('.it-setup-option');
+            if (label) label.classList.toggle('selected', inputs[i].checked);
+        }
+    }
+    var publicServerAcknowledged = false;
+    function hideError() {
+        errorEl.style.display = 'none';
+    }
+    function showError(msg) {
+        warningEl.style.display = 'none';
+        errorEl.textContent = msg;
+        errorEl.style.display = 'block';
+    }
+    function hideWarning() {
+        warningEl.style.display = 'none';
+    }
+    function showWarning(msg) {
+        warningEl.textContent = msg;
+        warningEl.style.display = 'block';
+    }
+    function hideMessages() {
+        hideError();
+        hideWarning();
+        publicServerAcknowledged = false;
+    }
+    function updateUI() {
+        var mode = getChecked('imagetrans-setup-mode') || 'imagetrans';
+        var serverChoice = getChecked('imagetrans-setup-server') || 'local';
+        serverSection.style.display = mode === 'imagetrans' ? '' : 'none';
+        contentSection.style.display = mode === 'local' ? '' : 'none';
+        remoteUrlWrap.style.display = (mode === 'imagetrans' && serverChoice === 'remote') ? '' : 'none';
+        updateOptionStyles('imagetrans-setup-mode');
+        updateOptionStyles('imagetrans-setup-server');
+        updateOptionStyles('imagetrans-setup-content');
+    }
+
+    var radios = card.querySelectorAll('input[type="radio"]');
+    for (var ri = 0; ri < radios.length; ri++) {
+        radios[ri].addEventListener('change', function() {
+            hideMessages();
+            updateUI();
+        });
+    }
+    srcSelect.addEventListener('change', hideMessages);
+    tgtSelect.addEventListener('change', hideMessages);
+    remoteUrlInput.addEventListener('input', hideMessages);
+    updateUI();
+
+    confirmBtn.addEventListener('click', function() {
+        hideError();
+        hideWarning();
+        (async function() {
+            var mode = getChecked('imagetrans-setup-mode') || 'imagetrans';
+            var serverChoice = getChecked('imagetrans-setup-server') || 'local';
+            var srcLang = srcSelect.value || 'auto';
+            var tgtLang = tgtSelect.value || 'auto';
+            var newServerURL = serverURL;
+
+            if (mode === 'imagetrans') {
+                if (serverChoice === 'local') {
+                    newServerURL = LOCAL_IMAGETRANS_SERVER_URL;
+                    confirmBtn.disabled = true;
+                    confirmBtn.textContent = t('setup_guide_checking');
+                    var available = await checkLocalServerAvailable(newServerURL);
+                    confirmBtn.disabled = false;
+                    confirmBtn.textContent = t('setup_guide_confirm');
+                    if (!available) {
+                        showError(t('setup_guide_error_local_server'));
+                        return;
+                    }
+                } else {
+                    var url = remoteUrlInput.value.trim();
+                    if (!url) {
+                        showError(t('setup_guide_error_remote_url'));
+                        remoteUrlInput.focus();
+                        return;
+                    }
+                    if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
+                    newServerURL = url;
+                    if (srcLang === 'auto' || tgtLang === 'auto') {
+                        showError(t('setup_guide_error_langpair_remote'));
+                        return;
+                    }
+                    if (newServerURL.replace(/\/+$/, '') === REMOTE_IMAGETRANS_SERVER_URL && !publicServerAcknowledged) {
+                        publicServerAcknowledged = true;
+                        showWarning(t('setup_guide_public_server_notice'));
+                        return;
+                    }
+                }
+            } else if (srcLang === 'auto' || tgtLang === 'auto') {
+                showError(t('setup_guide_error_langpair'));
+                return;
+            }
+
+            setupDone = true;
+            setupDoneChecked = true;
+            translationMode = mode;
+            sourceLang = srcLang;
+            targetLang = tgtLang;
+            var toSave = {
+                setupDone: true,
+                translationMode: mode,
+                sourceLang: srcLang,
+                targetLang: tgtLang
+            };
+            if (mode === 'imagetrans') {
+                serverURL = newServerURL;
+                toSave.serverURL = newServerURL;
+            } else {
+                var contentChoice = getChecked('imagetrans-setup-content') || 'general';
+                layoutAnalysis = contentChoice === 'comic';
+                toSave.layoutAnalysis = layoutAnalysis;
+                paddleInitDone = false;
+            }
+            try {
+                chrome.storage.sync.set(toSave);
+            } catch (e) { /* settings still applied in this tab */ }
+            finish(true);
+        })();
+    });
+}
+
 function closeResultDialog() {
     if (resultDialogHost) {
         resultDialogHost.remove();
@@ -5984,6 +6440,10 @@ function dispatchFloatingButtonAction() {
 chrome.storage.onChanged.addListener(function(changes, areaName) {
     if (areaName !== 'sync') return;
 
+    if (changes.setupDone) {
+        setupDone = changes.setupDone.newValue === true;
+        setupDoneChecked = true;
+    }
     if (changes.serverURL) serverURL = changes.serverURL.newValue;
     if (changes.pickingWay) pickingWay = changes.pickingWay.newValue;
     if (changes.password) password = changes.password.newValue;

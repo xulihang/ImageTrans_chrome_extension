@@ -1,5 +1,14 @@
 # Changelog
 
+## Version 5.94
+**Released Dec 16, 2026**
+
+- Add a first-run setup guide shown before the first translation: choose Server mode (local or remote ImageTrans server) or Local mode (PaddleOCR), set the language pair (auto by default), and check the local server before continuing
+- Confirm before using the public server in the setup guide, since it may take a long time to respond
+- Add a "Reset all settings" button in the options page
+
+---
+
 ## Version 5.93
 **Released Dec 14, 2026**
 
