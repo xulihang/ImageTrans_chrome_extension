@@ -5574,6 +5574,7 @@ function showSetupGuide(resolve) {
         '.it-setup-row select { flex: 1; min-width: 0; padding: 7px 8px; border: 1px solid #e2e8f0; border-radius: 6px; font-size: 13px; color: #2d3748; background: #fff; outline: none; }' +
         '.it-setup-row select:focus { border-color: #4a6cf7; box-shadow: 0 0 0 3px rgba(74,108,247,0.12); }' +
         '.it-setup-error { display: none; margin: 0 0 12px; padding: 10px 12px; border: 1px solid #fed7d7; background: #fff5f5; color: #c53030; border-radius: 6px; font-size: 12px; line-height: 1.45; }' +
+        '.it-setup-warning { display: none; margin: 0 0 12px; padding: 10px 12px; border: 1px solid #fbd38d; background: #fffaf0; color: #975a16; border-radius: 6px; font-size: 12px; line-height: 1.45; }' +
         '.it-setup-confirm { width: 100%; padding: 11px 14px; border: none; border-radius: 8px; background: #4a6cf7; color: #fff; font-size: 15px; font-weight: 600; cursor: pointer; font-family: inherit; }' +
         '.it-setup-confirm:hover { background: #3b5de7; }' +
         '.it-setup-confirm:disabled { opacity: 0.6; cursor: default; }' +
@@ -5712,6 +5713,8 @@ function showSetupGuide(resolve) {
 
     var errorEl = el('div', 'it-setup-error', '');
     card.appendChild(errorEl);
+    var warningEl = el('div', 'it-setup-warning', '');
+    card.appendChild(warningEl);
 
     var confirmBtn = el('button', 'it-setup-confirm', t('setup_guide_confirm'));
     confirmBtn.type = 'button';
@@ -5728,12 +5731,26 @@ function showSetupGuide(resolve) {
             if (label) label.classList.toggle('selected', inputs[i].checked);
         }
     }
+    var publicServerAcknowledged = false;
     function hideError() {
         errorEl.style.display = 'none';
     }
     function showError(msg) {
+        warningEl.style.display = 'none';
         errorEl.textContent = msg;
         errorEl.style.display = 'block';
+    }
+    function hideWarning() {
+        warningEl.style.display = 'none';
+    }
+    function showWarning(msg) {
+        warningEl.textContent = msg;
+        warningEl.style.display = 'block';
+    }
+    function hideMessages() {
+        hideError();
+        hideWarning();
+        publicServerAcknowledged = false;
     }
     function updateUI() {
         var mode = getChecked('imagetrans-setup-mode') || 'imagetrans';
@@ -5749,17 +5766,18 @@ function showSetupGuide(resolve) {
     var radios = card.querySelectorAll('input[type="radio"]');
     for (var ri = 0; ri < radios.length; ri++) {
         radios[ri].addEventListener('change', function() {
-            hideError();
+            hideMessages();
             updateUI();
         });
     }
-    srcSelect.addEventListener('change', hideError);
-    tgtSelect.addEventListener('change', hideError);
-    remoteUrlInput.addEventListener('input', hideError);
+    srcSelect.addEventListener('change', hideMessages);
+    tgtSelect.addEventListener('change', hideMessages);
+    remoteUrlInput.addEventListener('input', hideMessages);
     updateUI();
 
     confirmBtn.addEventListener('click', function() {
         hideError();
+        hideWarning();
         (async function() {
             var mode = getChecked('imagetrans-setup-mode') || 'imagetrans';
             var serverChoice = getChecked('imagetrans-setup-server') || 'local';
@@ -5790,6 +5808,11 @@ function showSetupGuide(resolve) {
                     newServerURL = url;
                     if (srcLang === 'auto' || tgtLang === 'auto') {
                         showError(t('setup_guide_error_langpair_remote'));
+                        return;
+                    }
+                    if (newServerURL.replace(/\/+$/, '') === REMOTE_IMAGETRANS_SERVER_URL && !publicServerAcknowledged) {
+                        publicServerAcknowledged = true;
+                        showWarning(t('setup_guide_public_server_notice'));
                         return;
                     }
                 }

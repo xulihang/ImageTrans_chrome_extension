@@ -140,6 +140,7 @@
   "setup_guide_error_remote_url": { "message": "Please enter a server URL." },
   "setup_guide_error_langpair": { "message": "Local mode needs a specific language pair. Please choose the source and target languages." },
   "setup_guide_error_langpair_remote": { "message": "Remote server needs a specific language pair. Please choose the source and target languages." },
+  "setup_guide_public_server_notice": { "message": "You selected the public server. It may take a long time to respond, especially when many users are using it. Click Confirm again to continue, or choose the local server or Local mode." },
 
   "lang_arabic": { "message": "Arabic" },
   "lang_english": { "message": "English" },

@@ -140,6 +140,7 @@
   "setup_guide_error_remote_url": { "message": "请输入服务器 URL。" },
   "setup_guide_error_langpair": { "message": "本地模式需要指定语言对，请选择源语言和目标语言。" },
   "setup_guide_error_langpair_remote": { "message": "远程服务器需要指定语言对，请选择源语言和目标语言。" },
+  "setup_guide_public_server_notice": { "message": "你选择的是公用服务器，响应可能需要等待较长时间（尤其在用户较多时）。请再次点击“确定”继续，或改用本地服务器 / 本地模式。" },
 
   "lang_arabic": { "message": "阿拉伯语" },
   "lang_english": { "message": "英语" },
